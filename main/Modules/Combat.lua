@@ -10,8 +10,6 @@ local gloveEnabled = false
 local gloveScale = 1
 local connection = nil
 
-local originalGloves = setmetatable({}, { __mode = "k" })
-
 local function resetPlayers()
 	for i, v in ipairs(Players:GetPlayers()) do
 		if v ~= localPlayer then
@@ -28,13 +26,14 @@ local function resetPlayers()
 end
 
 local function restoreGlove(glove)
-	local orig = originalGloves[glove]
-	if orig then
-		if glove.Size ~= orig.size then
-			glove.Size = orig.size
+	local origSize = glove:GetAttribute("origSize")
+	local origTrans = glove:GetAttribute("origTrans")
+	if origSize then
+		if glove.Size ~= origSize then
+			glove.Size = origSize
 		end
-		if glove.Transparency ~= orig.transparency then
-			glove.Transparency = orig.transparency
+		if origTrans ~= nil and glove.Transparency ~= origTrans then
+			glove.Transparency = origTrans
 		end
 		glove.Massless = false
 	end
@@ -101,15 +100,15 @@ local function processGlovesIn(container)
 		if tool:IsA("Tool") then
 			local glove = tool:FindFirstChild("Glove")
 			if glove and glove:IsA("BasePart") then
-				if not originalGloves[glove] then
-					originalGloves[glove] = {
-						size = glove.Size,
-						transparency = glove.Transparency
-					}
+				local origSize = glove:GetAttribute("origSize")
+				if not origSize then
+					origSize = glove.Size
+					glove:SetAttribute("origSize", origSize)
+					glove:SetAttribute("origTrans", glove.Transparency)
 				end
-				local orig = originalGloves[glove]
+
 				if gloveScale > 1 then
-					local targetSize = orig.size * gloveScale
+					local targetSize = origSize * gloveScale
 					if glove.Size ~= targetSize then
 						glove.Size = targetSize
 					end
