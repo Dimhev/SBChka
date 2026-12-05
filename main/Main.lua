@@ -1,7 +1,11 @@
+pcall(function()
+	loadstring(game:HttpGet("https://raw.githubusercontent.com/NewNexer/NexerHub/refs/heads/main/SB/Modules/CleanClientAntiCheat.luau"))()
+end)
+
 local Crescens = loadstring(game:HttpGet("https://raw.githubusercontent.com/Dimhev/SBChka/main/main/lib.lua"))()
 local Combat = loadstring(game:HttpGet("https://raw.githubusercontent.com/Dimhev/SBChka/main/main/Modules/Combat.lua"))()
 
-local Window = Crescens:CreateWindow()
+local Window = Crescens:CreateWindow("crescens.vip")
 local MainTab = Window:CreateTab("Main")
 local CombatTab = Window:CreateTab("Combat")
 
