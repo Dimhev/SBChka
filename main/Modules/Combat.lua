@@ -17,7 +17,6 @@ local function resetPlayers()
 				if root then
 					root.Size = Vector3.new(2, 2, 1)
 					root.Transparency = 1
-					root.Massless = false
 				end
 			end)
 		end
@@ -25,8 +24,9 @@ local function resetPlayers()
 end
 
 local function step()
-	local rainbow = Color3.fromHSV((os.clock() * 0.25) % 1, 0.8, 1)
+	local rainbow = Color3.fromHSV((os.clock() * 0.08) % 1, 0.8, 1)
 	local targetSize = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+	local defaultSize = Vector3.new(2, 2, 1)
 
 	for i, v in ipairs(Players:GetPlayers()) do
 		if v ~= localPlayer then
@@ -37,18 +37,18 @@ local function step()
 
 				if root and hum then
 					if hum.Sit then
-						root.Size = Vector3.new(2, 2, 1)
-						root.Transparency = 1
-						root.Massless = false
+						if root.Size ~= defaultSize then
+							root.Size = defaultSize
+							root.Transparency = 1
+						end
 					else
 						if root.Size ~= targetSize then
+							root.CustomPhysicalProperties = PhysicalProperties.new(0.01, 0, 0, 100, 100)
 							root.Size = targetSize
+							root.CanCollide = false
+							root.Transparency = 0.85
+							root.Material = Enum.Material.Neon
 						end
-						root.Massless = true
-						root.CanCollide = false
-						root.CustomPhysicalProperties = PhysicalProperties.new(0.01, 0, 0, 100, 100)
-						root.Transparency = 0.7
-						root.Material = Enum.Material.Neon
 						root.Color = rainbow
 					end
 				end
