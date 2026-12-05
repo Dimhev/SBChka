@@ -5,14 +5,14 @@ local Window = Crescens:CreateWindow()
 local MainTab = Window:CreateTab("Main")
 local CombatTab = Window:CreateTab("Combat")
 
-MainTab:CreateButton("Тест кнопка", function()
-	print("🌙 Кнопка работает!")
+MainTab:CreateButton("test", function()
+	print("test norm")
 end)
 
 CombatTab:CreateToggle("Hitbox Expander", false, function(state)
 	Combat.SetEnabled(state)
 end)
 
-CombatTab:CreateSlider("Hitbox Size", 2, 20, 9, function(val)
+CombatTab:CreateSlider("Hitbox Size", 2, 15, 10, function(val)
 	Combat.SetSize(val)
 end)
