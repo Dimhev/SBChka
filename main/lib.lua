@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
 
 local lp = Players.LocalPlayer
 local playerGui = lp:WaitForChild("PlayerGui")
@@ -61,21 +62,29 @@ local function tween(obj, duration, props)
 	return anim
 end
 
-local function initSnow(canvas, getMouseState, bind)
+local function initSnow(canvas, screen, bind)
 	local flakes = {}
-	local maxFlakes = 35
-	local radius = 62
-	local radiusSq = radius * radius
+	local maxFlakes = 38
+	local radius = 84
+	local softCore = 18
+	local stiffness = 5.0
+	local damping = 5.6
+	local repelAccel = 340
+	local wakeFactor = 0.55
 
 	for i = 1, maxFlakes do
-		local size = math.random(2, 5)
-		local baseX = math.random(3, 97) / 100
+		local depth = math.random()
+		local size = math.floor(2 + depth * 3 + 0.5)
+		local baseX = math.random(4, 96) / 100
 		local startY = math.random(0, 100) / 100
+		local baseTransparency = 0.72 - depth * 0.38
+
 		local flake = create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
 			Size = UDim2.fromOffset(size, size),
 			BackgroundColor3 = theme.snowColor,
-			BackgroundTransparency = math.random(35, 75) / 100,
-			Position = UDim2.new(baseX, 0, startY, 0),
+			BackgroundTransparency = baseTransparency,
+			Position = UDim2.fromScale(baseX, startY),
 			ZIndex = 1,
 			Parent = canvas
 		})
@@ -83,64 +92,138 @@ local function initSnow(canvas, getMouseState, bind)
 
 		table.insert(flakes, {
 			gui = flake,
-			speed = math.random(25, 60) / 100,
-			swaySpeed = math.random(1, 3),
-			swayWidth = math.random(5, 14) / 1000,
+			depth = depth,
+			baseTransparency = baseTransparency,
+			speed = 0.065 + depth * 0.095,
+			swaySpeed = 0.8 + math.random() * 1.4,
+			swayWidth = 0.006 + depth * 0.009,
 			baseX = baseX,
 			y = startY,
-			pushX = 0,
-			pushY = 0,
-			seed = math.random() * 100
+			ox = 0,
+			oy = 0,
+			vx = 0,
+			vy = 0,
+			seed = math.random() * math.pi * 2
 		})
 	end
 
-	bind(RunService.RenderStepped, function(dt)
+	local smoothMx, smoothMy = nil, nil
+	local mouseVx, mouseVy = 0, 0
+	local wasNear = false
+
+	bind(RunService.RenderStepped, function(rawDt)
 		if not canvas.Visible then
+			wasNear = false
 			return
 		end
-		local t = os.clock()
-		local damp = math.exp(-4.5 * dt)
-		local mousePos, mouseInside = getMouseState()
-		local absPos = canvas.AbsolutePosition
+
 		local absSize = canvas.AbsoluteSize
-		local canRepel = mouseInside and mousePos and absSize.X > 0 and absSize.Y > 0
-		local mx = canRepel and (mousePos.X - absPos.X) or 0
-		local my = canRepel and (mousePos.Y - absPos.Y) or 0
+		if absSize.X <= 0 or absSize.Y <= 0 then
+			return
+		end
+
+		local dt = math.clamp(rawDt, 1e-4, 0.05)
+		local t = os.clock()
+		local absPos = canvas.AbsolutePosition
+
+		local rawMouse = UserInputService:GetMouseLocation()
+		if not screen.IgnoreGuiInset then
+			local topLeftInset = GuiService:GetGuiInset()
+			rawMouse = rawMouse - topLeftInset
+		end
+
+		local rawMx = rawMouse.X - absPos.X
+		local rawMy = rawMouse.Y - absPos.Y
+		local isNear = rawMx >= -radius and rawMx <= absSize.X + radius
+			and rawMy >= -radius and rawMy <= absSize.Y + radius
+
+		if isNear then
+			if not wasNear or not smoothMx then
+				smoothMx = rawMx
+				smoothMy = rawMy
+				mouseVx = 0
+				mouseVy = 0
+			else
+				local prevMx, prevMy = smoothMx, smoothMy
+				local mAlpha = 1 - math.exp(-22 * dt)
+				smoothMx = smoothMx + (rawMx - smoothMx) * mAlpha
+				smoothMy = smoothMy + (rawMy - smoothMy) * mAlpha
+
+				local instVx = (smoothMx - prevMx) / dt
+				local instVy = (smoothMy - prevMy) / dt
+				local vAlpha = 1 - math.exp(-14 * dt)
+				mouseVx = math.clamp(mouseVx + (instVx - mouseVx) * vAlpha, -650, 650)
+				mouseVy = math.clamp(mouseVy + (instVy - mouseVy) * vAlpha, -650, 650)
+			end
+		else
+			local vDecay = math.exp(-10 * dt)
+			mouseVx = mouseVx * vDecay
+			mouseVy = mouseVy * vDecay
+		end
+		wasNear = isNear
+
+		local drag = math.exp(-damping * dt)
+		local radiusSq = radius * radius
+		local softSq = softCore * softCore
 
 		for i, f in ipairs(flakes) do
-			f.y = f.y + (f.speed * dt * 0.28)
-			local sway = math.sin(t * f.swaySpeed + f.seed) * f.swayWidth
-
-			if f.y > 1.03 then
-				f.y = -0.04
-				f.baseX = math.random(3, 97) / 100
-				f.pushX = 0
-				f.pushY = 0
+			f.y = f.y + f.speed * dt
+			if f.y > 1.05 then
+				f.y = -0.05
+				f.baseX = math.random(4, 96) / 100
+				f.ox = 0
+				f.oy = 0
+				f.vx = 0
+				f.vy = 0
 			end
 
-			if canRepel then
-				local fx = (f.baseX + sway) * absSize.X + f.pushX
-				local fy = f.y * absSize.Y + f.pushY
-				local dx = fx - mx
-				local dy = fy - my
+			local sway = math.sin(t * f.swaySpeed + f.seed) * f.swayWidth
+			local natX = (f.baseX + sway) * absSize.X
+			local natY = f.y * absSize.Y
+
+			local forceX = 0
+			local forceY = 0
+
+			if isNear and smoothMx then
+				local fx = natX + f.ox
+				local fy = natY + f.oy
+				local dx = fx - smoothMx
+				local dy = fy - smoothMy
 				local distSq = dx * dx + dy * dy
-				if distSq < radiusSq and distSq > 0.01 then
+
+				if distSq < radiusSq then
 					local dist = math.sqrt(distSq)
-					local force = 1 - (dist / radius)
-					f.pushX = f.pushX + (dx / dist) * force * dt * 135
-					f.pushY = f.pushY + (dy / dist) * force * dt * 135
+					local u = 1 - (dist / radius)
+					local falloff = u * u * (3 - 2 * u)
+					local invSoftDist = 1 / math.sqrt(distSq + softSq)
+					local response = 0.7 + f.depth * 0.55
+
+					local push = repelAccel * falloff * response
+					forceX = (dx * invSoftDist) * push + mouseVx * wakeFactor * falloff * response
+					forceY = (dy * invSoftDist) * push + mouseVy * wakeFactor * falloff * response
 				end
 			end
 
-			f.pushX = math.clamp(f.pushX * damp, -42, 42)
-			f.pushY = math.clamp(f.pushY * damp, -42, 42)
+			local ax = -stiffness * f.ox + forceX
+			local ay = -stiffness * f.oy + forceY
 
-			f.gui.Position = UDim2.new(
-				math.clamp(f.baseX + sway, 0.02, 0.98),
-				f.pushX,
-				math.clamp(f.y, -0.05, 1.05),
-				f.pushY
-			)
+			f.vx = (f.vx + ax * dt) * drag
+			f.vy = (f.vy + ay * dt) * drag
+			f.ox = f.ox + f.vx * dt
+			f.oy = f.oy + f.vy * dt
+
+			local finalX = (natX + f.ox) / absSize.X
+			local finalY = (natY + f.oy) / absSize.Y
+
+			f.gui.Position = UDim2.fromScale(finalX, finalY)
+
+			local edgeFade = 1
+			if finalY < 0.08 then
+				edgeFade = math.clamp((finalY + 0.04) / 0.12, 0, 1)
+			elseif finalY > 0.90 then
+				edgeFade = math.clamp((1.04 - finalY) / 0.14, 0, 1)
+			end
+			f.gui.BackgroundTransparency = 1 - (1 - f.baseTransparency) * edgeFade
 		end
 	end)
 
@@ -183,23 +266,6 @@ function crescens:CreateWindow(titleText)
 	round(main, 10)
 	stroke(main)
 
-	local mousePos = nil
-	local mouseInside = false
-
-	main.MouseEnter:Connect(function()
-		mouseInside = true
-	end)
-
-	main.MouseLeave:Connect(function()
-		mouseInside = false
-	end)
-
-	bind(UserInputService.InputChanged, function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement then
-			mousePos = input.Position
-		end
-	end)
-
 	local snowBox = create("Frame", {
 		Name = "snowBox",
 		Size = UDim2.fromScale(1, 1),
@@ -208,9 +274,7 @@ function crescens:CreateWindow(titleText)
 		Parent = main
 	})
 
-	local flakes = initSnow(snowBox, function()
-		return mousePos, mouseInside
-	end, bind)
+	local flakes = initSnow(snowBox, screen, bind)
 
 	local header = create("Frame", {
 		Name = "header",
