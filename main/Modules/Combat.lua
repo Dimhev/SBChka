@@ -5,7 +5,7 @@ local localPlayer = Players.LocalPlayer
 
 local Combat = {}
 local enabled = false
-local hitboxSize = 9
+local hitboxSize = 10
 local connection = nil
 
 local function resetPlayers()
@@ -73,7 +73,7 @@ function Combat.SetEnabled(state)
 end
 
 function Combat.SetSize(size)
-	hitboxSize = math.clamp(size or 9, 2, 20)
+	hitboxSize = math.clamp(size or 10, 2, 15)
 end
 
 return Combat
