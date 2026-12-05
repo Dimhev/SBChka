@@ -6,7 +6,11 @@ local localPlayer = Players.LocalPlayer
 local Combat = {}
 local enabled = false
 local hitboxSize = 10
+local gloveEnabled = false
+local gloveScale = 1
 local connection = nil
+
+local originalGloves = setmetatable({}, { __mode = "k" })
 
 local function resetPlayers()
 	for i, v in ipairs(Players:GetPlayers()) do
@@ -23,7 +27,39 @@ local function resetPlayers()
 	end
 end
 
-local function step()
+local function restoreGlove(glove)
+	local orig = originalGloves[glove]
+	if orig then
+		if glove.Size ~= orig.size then
+			glove.Size = orig.size
+		end
+		if glove.Transparency ~= orig.transparency then
+			glove.Transparency = orig.transparency
+		end
+		glove.Massless = false
+	end
+end
+
+local function resetGlovesIn(container)
+	if not container then
+		return
+	end
+	for i, tool in ipairs(container:GetChildren()) do
+		if tool:IsA("Tool") then
+			local glove = tool:FindFirstChild("Glove")
+			if glove and glove:IsA("BasePart") then
+				restoreGlove(glove)
+			end
+		end
+	end
+end
+
+local function resetAllGloves()
+	resetGlovesIn(localPlayer.Character)
+	resetGlovesIn(localPlayer:FindFirstChildOfClass("Backpack"))
+end
+
+local function stepHitbox()
 	local rainbow = Color3.fromHSV((os.clock() * 0.08) % 1, 0.8, 1)
 	local targetSize = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
 	local defaultSize = Vector3.new(2, 2, 1)
@@ -57,9 +93,53 @@ local function step()
 	end
 end
 
-function Combat.SetEnabled(state)
-	enabled = state and true or false
+local function processGlovesIn(container)
+	if not container then
+		return
+	end
+	for i, tool in ipairs(container:GetChildren()) do
+		if tool:IsA("Tool") then
+			local glove = tool:FindFirstChild("Glove")
+			if glove and glove:IsA("BasePart") then
+				if not originalGloves[glove] then
+					originalGloves[glove] = {
+						size = glove.Size,
+						transparency = glove.Transparency
+					}
+				end
+				local orig = originalGloves[glove]
+				if gloveScale > 1 then
+					local targetSize = orig.size * gloveScale
+					if glove.Size ~= targetSize then
+						glove.Size = targetSize
+					end
+					glove.CanCollide = false
+					glove.Massless = true
+					glove.Transparency = 0.65
+				else
+					restoreGlove(glove)
+				end
+			end
+		end
+	end
+end
+
+local function stepGlove()
+	processGlovesIn(localPlayer.Character)
+	processGlovesIn(localPlayer:FindFirstChildOfClass("Backpack"))
+end
+
+local function step()
 	if enabled then
+		stepHitbox()
+	end
+	if gloveEnabled then
+		stepGlove()
+	end
+end
+
+local function updateConnection()
+	if enabled or gloveEnabled then
 		if not connection then
 			connection = RunService.RenderStepped:Connect(step)
 		end
@@ -68,12 +148,31 @@ function Combat.SetEnabled(state)
 			connection:Disconnect()
 			connection = nil
 		end
+	end
+end
+
+function Combat.SetEnabled(state)
+	enabled = state and true or false
+	if not enabled then
 		resetPlayers()
 	end
+	updateConnection()
 end
 
 function Combat.SetSize(size)
 	hitboxSize = math.clamp(size or 10, 2, 15)
+end
+
+function Combat.SetGloveEnabled(state)
+	gloveEnabled = state and true or false
+	if not gloveEnabled then
+		resetAllGloves()
+	end
+	updateConnection()
+end
+
+function Combat.SetGloveSize(scale)
+	gloveScale = math.clamp(scale or 1, 1, 20)
 end
 
 return Combat
