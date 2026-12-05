@@ -10,6 +10,10 @@ local gloveEnabled = false
 local gloveScale = 1
 local connection = nil
 
+local function getGloveMesh(glove)
+	return glove:FindFirstChildWhichIsA("DataModelMesh")
+end
+
 local function resetPlayers()
 	for i, v in ipairs(Players:GetPlayers()) do
 		if v ~= localPlayer then
@@ -28,14 +32,27 @@ end
 local function restoreGlove(glove)
 	local origSize = glove:GetAttribute("origSize")
 	local origTrans = glove:GetAttribute("origTrans")
+	local origCollide = glove:GetAttribute("origCollide")
+
 	if origSize then
-		if glove.Size ~= origSize then
+		if (glove.Size - origSize).Magnitude > 0.001 then
 			glove.Size = origSize
 		end
 		if origTrans ~= nil and glove.Transparency ~= origTrans then
 			glove.Transparency = origTrans
 		end
+		if origCollide ~= nil and glove.CanCollide ~= origCollide then
+			glove.CanCollide = origCollide
+		end
 		glove.Massless = false
+	end
+
+	local mesh = getGloveMesh(glove)
+	if mesh then
+		local origScale = mesh:GetAttribute("origScale")
+		if origScale and (mesh.Scale - origScale).Magnitude > 0.001 then
+			mesh.Scale = origScale
+		end
 	end
 end
 
@@ -101,20 +118,40 @@ local function processGlovesIn(container)
 			local glove = tool:FindFirstChild("Glove")
 			if glove and glove:IsA("BasePart") then
 				local origSize = glove:GetAttribute("origSize")
-				if not origSize then
+				if origSize == nil then
 					origSize = glove.Size
 					glove:SetAttribute("origSize", origSize)
 					glove:SetAttribute("origTrans", glove.Transparency)
+					glove:SetAttribute("origCollide", glove.CanCollide)
+				end
+
+				local mesh = getGloveMesh(glove)
+				local origScale = nil
+				if mesh then
+					origScale = mesh:GetAttribute("origScale")
+					if origScale == nil then
+						origScale = mesh.Scale
+						mesh:SetAttribute("origScale", origScale)
+					end
 				end
 
 				if gloveScale > 1 then
 					local targetSize = origSize * gloveScale
-					if glove.Size ~= targetSize then
+					if (glove.Size - targetSize).Magnitude > 0.001 then
 						glove.Size = targetSize
 					end
 					glove.CanCollide = false
 					glove.Massless = true
-					glove.Transparency = 0.65
+					if glove.Transparency ~= 0.65 then
+						glove.Transparency = 0.65
+					end
+
+					if mesh and origScale then
+						local targetScale = origScale * gloveScale
+						if (mesh.Scale - targetScale).Magnitude > 0.001 then
+							mesh.Scale = targetScale
+						end
+					end
 				else
 					restoreGlove(glove)
 				end
@@ -124,7 +161,11 @@ local function processGlovesIn(container)
 end
 
 local function stepGlove()
-	processGlovesIn(localPlayer.Character)
+	local char = localPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if char and (not hum or hum.Health > 0) then
+		processGlovesIn(char)
+	end
 	processGlovesIn(localPlayer:FindFirstChildOfClass("Backpack"))
 end
 
@@ -172,6 +213,14 @@ end
 
 function Combat.SetGloveSize(scale)
 	gloveScale = math.clamp(scale or 1, 1, 20)
+end
+
+function Combat.Destroy()
+	enabled = false
+	gloveEnabled = false
+	updateConnection()
+	resetPlayers()
+	resetAllGloves()
 end
 
 return Combat
